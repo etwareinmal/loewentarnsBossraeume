@@ -1,10 +1,11 @@
 # Hängt alle Zips aus bilder/ an das Release "bossbilder"; von dort lädt der Malbuch-Installer.
+# Der Zweig upcoming-game-version (PTR) füllt stattdessen die Vorabversion "bossbilder-ptr", main nie.
 # Vorhandene Dateien bleiben: der Name enthält die Prüfsumme, geänderte Bilder heißen anders.
 name: Release bossbilder
 
 on:
   push:
-    branches: [main]
+    branches: [main, upcoming-game-version]
     paths: ["bilder/**", ".github/workflows/release.yml"]
   workflow_dispatch:
 
@@ -12,22 +13,26 @@ permissions:
   contents: write
 
 concurrency:
-  group: bossbilder
+  group: bossbilder-${{ github.ref_name }}
 
 jobs:
   release:
+    if: github.ref_name == 'main' || github.ref_name == 'upcoming-game-version'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name == 'main' && 'bossbilder' || 'bossbilder-ptr' }}
+      TITEL: ${{ github.ref_name == 'main' && 'Bossraum-Bilder' || 'Bossraum-Bilder PTR' }}
+      VORAB: ${{ github.ref_name == 'main' && 'false' || 'true' }}
     steps:
       - uses: actions/checkout@v4
       - name: Fehlende Zips hochladen
         run: |
-          gh release view bossbilder >/dev/null 2>&1 || gh release create bossbilder --target "$GITHUB_SHA" \
-            --title "Bossraum-Bilder" --notes "Bilder für Löwentarns Malbuch. Der Installer lädt sie selbst."
-          gh release view bossbilder --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > da.txt
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" \
+            --prerelease="$VORAB" --title "$TITEL" --notes "Bilder für Löwentarns Malbuch. Der Installer lädt sie selbst."
+          gh release view "$TAG" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > da.txt
           for f in bilder/*.zip; do
-            grep -qxF "$(basename "$f")" da.txt || gh release upload bossbilder "$f" --clobber
+            grep -qxF "$(basename "$f")" da.txt || gh release upload "$TAG" "$f" --clobber
           done
